@@ -276,13 +276,17 @@
           return;
         }
         addBtn.disabled = true;
+        addBtn.textContent = 'Adding…';
         try {
           await addToCart(variantId);
-          addBtn.textContent = 'Added ✓';
+          // An AJAX add updates the cart server-side but does NOT refresh the
+          // theme's cart drawer (it caches its own state). Navigating to the
+          // cart page makes the theme render the up-to-date cart.
+          window.location.href = '/cart';
         } catch (err) {
           console.error('[wishlist] add to cart failed:', err);
-        } finally {
           addBtn.disabled = false;
+          addBtn.textContent = 'Add to Cart';
         }
       });
     }
