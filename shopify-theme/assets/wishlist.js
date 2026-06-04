@@ -1,0 +1,353 @@
+/*
+ * assets/wishlist.js
+ * ---------------------------------------------------------------------------
+ * Front-end logic for the Brainx wishlist feature. Handles two contexts:
+ *
+ *   1. Product pages  -> the "Add to Wishlist" toggle button
+ *      (rendered by snippets/wishlist-button.liquid)
+ *
+ *   2. The wishlist page -> populates #wishlist-container with product cards
+ *      (rendered by sections/wishlist-page.liquid)
+ *
+ * It talks to the Express backend for wishlist storage and to Shopify's
+ * storefront AJAX endpoints (/products/{handle}.js, /cart/add.js) for product
+ * details and cart actions.
+ * ---------------------------------------------------------------------------
+ */
+
+(function () {
+  'use strict';
+
+  // ===========================================================================
+  // Configuration
+  // ===========================================================================
+
+  // Base URL of the wishlist backend API. Change this to your deployed
+  // backend's origin (e.g. "https://api.yourstore.com").
+  const BACKEND_URL = 'http://localhost:3000';
+
+  // Button label states, kept in one place so they're easy to tweak.
+  const LABEL_ADD = '♡ Add to Wishlist';
+  const LABEL_REMOVE = '✓ Remove from Wishlist';
+
+  // ===========================================================================
+  // Small API helpers
+  // ===========================================================================
+
+  /**
+   * GET the wishlist (array of product IDs) for a customer from the backend.
+   * @param {string} customerId
+   * @returns {Promise<Array>} product IDs (empty array on any failure)
+   */
+  async function fetchWishlist(customerId) {
+    const url = `${BACKEND_URL}/api/wishlist?customerId=${encodeURIComponent(customerId)}`;
+    const res = await fetch(url);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch wishlist (${res.status})`);
+    }
+    const data = await res.json();
+    return Array.isArray(data.wishlist) ? data.wishlist : [];
+  }
+
+  /**
+   * Add a product to the customer's wishlist.
+   * @returns {Promise<Array>} the updated wishlist
+   */
+  async function addToWishlist(customerId, productId) {
+    const res = await fetch(`${BACKEND_URL}/api/wishlist/add`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customerId, productId }),
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to add to wishlist (${res.status})`);
+    }
+    const data = await res.json();
+    return Array.isArray(data.wishlist) ? data.wishlist : [];
+  }
+
+  /**
+   * Remove a product from the customer's wishlist.
+   * @returns {Promise<Array>} the updated wishlist
+   */
+  async function removeFromWishlist(customerId, productId) {
+    const res = await fetch(`${BACKEND_URL}/api/wishlist/remove`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customerId, productId }),
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to remove from wishlist (${res.status})`);
+    }
+    const data = await res.json();
+    return Array.isArray(data.wishlist) ? data.wishlist : [];
+  }
+
+  // ===========================================================================
+  // Context 1: product-page toggle button
+  // ===========================================================================
+
+  /**
+   * Reflect the wishlist state on the button (label + class).
+   * @param {HTMLButtonElement} button
+   * @param {boolean} inWishlist
+   */
+  function setButtonState(button, inWishlist) {
+    button.textContent = inWishlist ? LABEL_REMOVE : LABEL_ADD;
+    button.classList.toggle('in-wishlist', inWishlist);
+    // Track state on the element so the click handler knows which way to toggle.
+    button.dataset.inWishlist = inWishlist ? 'true' : 'false';
+  }
+
+  /**
+   * Enable/disable the button during an in-flight API call so the user can't
+   * fire overlapping requests.
+   */
+  function setButtonLoading(button, isLoading) {
+    button.disabled = isLoading;
+    button.dataset.loading = isLoading ? 'true' : 'false';
+  }
+
+  /**
+   * Wire up a single wishlist button: load initial state, then handle clicks.
+   */
+  async function initWishlistButton(button) {
+    const productId = button.dataset.productId;
+    const customerId = button.dataset.customerId;
+
+    // Without both IDs we can't do anything meaningful.
+    if (!productId || !customerId) {
+      return;
+    }
+
+    // --- Initial state: is this product already in the wishlist? ---
+    try {
+      const wishlist = await fetchWishlist(customerId);
+      // Compare as strings so numeric IDs and string IDs both match.
+      const inWishlist = wishlist.map(String).includes(String(productId));
+      setButtonState(button, inWishlist);
+    } catch (err) {
+      // Non-fatal: leave the default "Add" label and log for debugging.
+      console.error('[wishlist] could not load initial state:', err);
+    }
+
+    // --- Click: toggle membership, with loading + error handling. ---
+    button.addEventListener('click', async function () {
+      // Ignore clicks while a request is already running.
+      if (button.dataset.loading === 'true') {
+        return;
+      }
+
+      const currentlyIn = button.dataset.inWishlist === 'true';
+      setButtonLoading(button, true);
+
+      try {
+        const updated = currentlyIn
+          ? await removeFromWishlist(customerId, productId)
+          : await addToWishlist(customerId, productId);
+
+        // Derive the new state from the server's response so the UI stays
+        // consistent with what was actually saved.
+        const nowIn = updated.map(String).includes(String(productId));
+        setButtonState(button, nowIn);
+      } catch (err) {
+        console.error('[wishlist] toggle failed:', err);
+      } finally {
+        setButtonLoading(button, false);
+      }
+    });
+  }
+
+  /**
+   * Find and initialize every wishlist button on the page.
+   */
+  function initWishlistButtons() {
+    const buttons = document.querySelectorAll('.wishlist-btn');
+    buttons.forEach(initWishlistButton);
+  }
+
+  // ===========================================================================
+  // Context 2: the wishlist page (/pages/wishlist)
+  // ===========================================================================
+
+  /**
+   * Fetch the customer's wishlist as fully-resolved product objects from the
+   * backend. The backend reads the stored product IDs and enriches them with
+   * title/image/price/variantId via the Shopify Admin API.
+   *
+   * @param {string} customerId
+   * @returns {Promise<Array>} array of product objects
+   *   ({ id, title, handle, image, price, variantId })
+   */
+  async function fetchWishlistProducts(customerId) {
+    const url = `${BACKEND_URL}/api/wishlist/products?customerId=${encodeURIComponent(customerId)}`;
+    const res = await fetch(url);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch wishlist products (${res.status})`);
+    }
+    const data = await res.json();
+    return Array.isArray(data.products) ? data.products : [];
+  }
+
+  /**
+   * Format a shop-currency amount (e.g. "19.99") for display, appending the
+   * active storefront currency code when available.
+   *
+   * @param {string|number|null} amount
+   * @returns {string}
+   */
+  function formatPrice(amount) {
+    if (amount === null || amount === undefined) {
+      return '';
+    }
+    const currency =
+      (window.Shopify && window.Shopify.currency && window.Shopify.currency.active) ||
+      '';
+    return currency ? `${amount} ${currency}` : `${amount}`;
+  }
+
+  /**
+   * Build a single wishlist product card element.
+   * @param {object} product - resolved product ({ id, title, handle, image,
+   *   price, variantId }) from the backend.
+   * @returns {HTMLElement}
+   */
+  function buildProductCard(product) {
+    const card = document.createElement('div');
+    card.className = 'wishlist-card';
+    // Store the numeric product ID so the Remove button knows what to delete
+    // (matches what the backend stores in the wishlist metafield).
+    card.dataset.productId = product.id;
+
+    const imageSrc = product.image || '';
+
+    card.innerHTML = `
+      <a href="/products/${product.handle}" class="wishlist-card__image-link">
+        <img class="wishlist-card__image" src="${imageSrc}" alt="${product.title}" loading="lazy">
+      </a>
+      <h3 class="wishlist-card__title">
+        <a href="/products/${product.handle}">${product.title}</a>
+      </h3>
+      <p class="wishlist-card__price">${formatPrice(product.price)}</p>
+      <div class="wishlist-card__actions">
+        <button type="button" class="wishlist-card__add-to-cart" data-variant-id="${product.variantId}">
+          Add to Cart
+        </button>
+        <button type="button" class="wishlist-card__remove">
+          Remove
+        </button>
+      </div>
+    `;
+
+    return card;
+  }
+
+  /**
+   * Add a variant to the Shopify cart via the AJAX cart API.
+   */
+  async function addToCart(variantId) {
+    const res = await fetch('/cart/add.js', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: variantId, quantity: 1 }),
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to add to cart (${res.status})`);
+    }
+    return res.json();
+  }
+
+  /**
+   * Wire up the Add-to-Cart and Remove buttons for a rendered card.
+   */
+  function bindCardActions(card, customerId) {
+    const productId = card.dataset.productId;
+
+    // --- Add to Cart ---
+    const addBtn = card.querySelector('.wishlist-card__add-to-cart');
+    if (addBtn) {
+      addBtn.addEventListener('click', async function () {
+        const variantId = addBtn.dataset.variantId;
+        if (!variantId || variantId === 'undefined') {
+          console.error('[wishlist] missing variant id for', productId);
+          return;
+        }
+        addBtn.disabled = true;
+        try {
+          await addToCart(variantId);
+          addBtn.textContent = 'Added ✓';
+        } catch (err) {
+          console.error('[wishlist] add to cart failed:', err);
+        } finally {
+          addBtn.disabled = false;
+        }
+      });
+    }
+
+    // --- Remove from wishlist ---
+    const removeBtn = card.querySelector('.wishlist-card__remove');
+    if (removeBtn) {
+      removeBtn.addEventListener('click', async function () {
+        removeBtn.disabled = true;
+        try {
+          await removeFromWishlist(customerId, productId);
+          // Drop the card from the DOM on success.
+          card.remove();
+        } catch (err) {
+          console.error('[wishlist] remove failed:', err);
+          removeBtn.disabled = false;
+        }
+      });
+    }
+  }
+
+  /**
+   * Populate the wishlist page: fetch IDs -> fetch product details -> render.
+   * Runs only when #wishlist-container is present (i.e. on the wishlist page).
+   */
+  async function loadWishlistPage() {
+    const container = document.getElementById('wishlist-container');
+    if (!container) {
+      return; // not on the wishlist page
+    }
+
+    const customerId = container.dataset.customerId;
+    if (!customerId) {
+      return; // not logged in; the Liquid template already shows a prompt
+    }
+
+    try {
+      // Fetch the wishlist as fully-resolved products (the backend turns the
+      // stored IDs into title/image/price/variantId for us).
+      const products = await fetchWishlistProducts(customerId);
+
+      // Clear the loading spinner now that we have data.
+      container.innerHTML = '';
+
+      if (products.length === 0) {
+        container.innerHTML = '<p class="wishlist-empty">Your wishlist is empty.</p>';
+        return;
+      }
+
+      // Render a card for each product.
+      products.forEach(function (product) {
+        const card = buildProductCard(product);
+        bindCardActions(card, customerId);
+        container.appendChild(card);
+      });
+    } catch (err) {
+      console.error('[wishlist] failed to load wishlist page:', err);
+      container.innerHTML =
+        '<p class="wishlist-error">Something went wrong loading your wishlist.</p>';
+    }
+  }
+
+  // ===========================================================================
+  // Bootstrap
+  // ===========================================================================
+
+  document.addEventListener('DOMContentLoaded', function () {
+    initWishlistButtons(); // product pages
+    loadWishlistPage(); // wishlist page (no-op elsewhere)
+  });
+})();

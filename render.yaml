@@ -1,0 +1,27 @@
+# render.yaml
+# -----------------------------------------------------------------------------
+# Render Blueprint for the Brainx Wishlist backend.
+#
+# With this file in the repo root you can deploy via Render's "Blueprints"
+# feature (New + > Blueprint > pick this repo). Render reads the service
+# definition below automatically.
+#
+# The two secret values are marked `sync: false`, meaning Render will prompt you
+# to enter them in the dashboard rather than reading them from this file — so no
+# secrets are committed. PORT is provided by Render automatically and the server
+# already reads it via process.env.PORT.
+# -----------------------------------------------------------------------------
+services:
+  - type: web
+    name: brainx-wishlist-backend
+    runtime: node
+    # The Express app lives in the /backend subfolder of the repo.
+    rootDir: backend
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: SHOPIFY_STORE_DOMAIN
+        sync: false
+      - key: SHOPIFY_ADMIN_ACCESS_TOKEN
+        sync: false

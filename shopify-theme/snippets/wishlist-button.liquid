@@ -1,0 +1,39 @@
+{% comment %}
+  snippets/wishlist-button.liquid
+  ---------------------------------------------------------------------------
+  Renders the "Add to Wishlist" toggle button on a product page.
+
+  Usage (from product template / main-product section):
+    {% render 'wishlist-button', product: product %}
+
+  Behavior:
+    - Logged-in customers see a toggle button wired up by assets/wishlist.js.
+    - Logged-out visitors see a link prompting them to log in first.
+
+  Requirements:
+    - assets/wishlist.js must be loaded on the page (see README).
+    - The button exposes data attributes the JS reads:
+        data-product-id      Shopify numeric product ID (sent to the backend)
+        data-product-handle  Product handle (used to resolve details later)
+        data-customer-id     Logged-in customer's ID
+  ---------------------------------------------------------------------------
+{% endcomment %}
+
+{% if customer %}
+  {% comment %} Logged in: render the interactive toggle button. {% endcomment %}
+  <button
+    type="button"
+    id="wishlist-btn-{{ product.id }}"
+    class="wishlist-btn"
+    data-product-id="{{ product.id }}"
+    data-product-handle="{{ product.handle }}"
+    data-customer-id="{{ customer.id }}"
+  >
+    ♡ Add to Wishlist
+  </button>
+{% else %}
+  {% comment %} Logged out: prompt the visitor to sign in. {% endcomment %}
+  <a href="/account/login" class="wishlist-login-link">
+    Login to save wishlist
+  </a>
+{% endif %}

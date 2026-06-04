@@ -1,0 +1,96 @@
+{% comment %}
+  sections/wishlist-page.liquid
+  ---------------------------------------------------------------------------
+  The "My Wishlist" page body. Rendered by templates/page.wishlist.liquid.
+
+  - Logged out: shows a message and a login link.
+  - Logged in:  shows #wishlist-container (with a loading spinner) that
+                assets/wishlist.js fills with product cards on load.
+
+  The customer ID is passed to the JS via the container's data attribute.
+  ---------------------------------------------------------------------------
+{% endcomment %}
+
+<div class="wishlist-page">
+  <h1 class="wishlist-page__title">My Wishlist</h1>
+
+  {% if customer %}
+    {% comment %} JS reads data-customer-id and populates this container. {% endcomment %}
+    <div id="wishlist-container" data-customer-id="{{ customer.id }}">
+      <div class="wishlist-spinner" role="status" aria-label="Loading wishlist">
+        <span class="wishlist-spinner__circle"></span>
+        Loading your wishlist…
+      </div>
+    </div>
+  {% else %}
+    <p class="wishlist-page__login-msg">
+      Please log in to view your wishlist.
+    </p>
+    <a href="/account/login" class="wishlist-page__login-link">Log in</a>
+  {% endif %}
+</div>
+
+{% comment %} Load the wishlist front-end logic for this page. {% endcomment %}
+<script src="{{ 'wishlist.js' | asset_url }}" defer></script>
+
+<style>
+  .wishlist-page { max-width: 1100px; margin: 0 auto; padding: 2rem 1rem; }
+  .wishlist-page__title { margin-bottom: 1.5rem; }
+
+  /* Grid of product cards */
+  #wishlist-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 1.5rem;
+  }
+
+  .wishlist-card {
+    border: 1px solid #e5e5e5;
+    border-radius: 8px;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+  }
+  .wishlist-card__image { width: 100%; height: auto; border-radius: 4px; }
+  .wishlist-card__title { font-size: 1rem; margin: 0.75rem 0 0.25rem; }
+  .wishlist-card__price { font-weight: 600; margin: 0 0 1rem; }
+  .wishlist-card__actions { margin-top: auto; display: flex; gap: 0.5rem; }
+  .wishlist-card__actions button {
+    flex: 1;
+    padding: 0.5rem;
+    cursor: pointer;
+    border-radius: 4px;
+    border: 1px solid #ccc;
+    background: #fff;
+  }
+  .wishlist-card__add-to-cart { background: #111; color: #fff; border-color: #111; }
+  .wishlist-card__actions button:disabled { opacity: 0.6; cursor: default; }
+
+  /* Loading spinner (the container is full-width while loading) */
+  .wishlist-spinner {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #666;
+  }
+  .wishlist-spinner__circle {
+    width: 18px; height: 18px;
+    border: 2px solid #ccc;
+    border-top-color: #111;
+    border-radius: 50%;
+    animation: wishlist-spin 0.8s linear infinite;
+  }
+  @keyframes wishlist-spin { to { transform: rotate(360deg); } }
+
+  .wishlist-empty, .wishlist-error { grid-column: 1 / -1; color: #666; }
+</style>
+
+{% schema %}
+{
+  "name": "Wishlist Page",
+  "tag": "section",
+  "class": "wishlist-section",
+  "settings": []
+}
+{% endschema %}

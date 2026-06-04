@@ -1,0 +1,5 @@
+# Dependencies installed by npm
+node_modules
+
+# Local environment variables / secrets
+.env
