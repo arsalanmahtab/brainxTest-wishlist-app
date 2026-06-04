@@ -22,9 +22,9 @@
   // Configuration
   // ===========================================================================
 
-  // Base URL of the wishlist backend API. Change this to your deployed
-  // backend's origin (e.g. "https://api.yourstore.com").
-  const BACKEND_URL = 'http://localhost:3000';
+  // Base URL of the wishlist backend API (deployed on Render). Change this if
+  // you redeploy the backend somewhere else.
+  const BACKEND_URL = 'https://brainx-wishlist-backend.onrender.com';
 
   // Button label states, kept in one place so they're easy to tweak.
   const LABEL_ADD = '♡ Add to Wishlist';
