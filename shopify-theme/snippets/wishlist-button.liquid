@@ -37,3 +37,37 @@
     Login to save wishlist
   </a>
 {% endif %}
+
+{% comment %} Styles for the wishlist button (kept with the snippet so it is
+  self-contained wherever the snippet is rendered). {% endcomment %}
+<style>
+  .wishlist-btn {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 12px 0;
+    padding: 14px 20px;
+    background: #000;
+    color: #fff;
+    border: 1px solid #000;
+    border-radius: 6px;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+    transition: opacity 0.2s ease;
+  }
+  .wishlist-btn:hover { opacity: 0.85; }
+  .wishlist-btn:disabled { opacity: 0.6; cursor: default; }
+  /* Subtle shift once the product is saved. */
+  .wishlist-btn.in-wishlist { background: #333; }
+
+  .wishlist-login-link {
+    display: inline-block;
+    margin: 12px 0;
+    color: #000;
+    font-weight: 600;
+    text-decoration: underline;
+  }
+</style>

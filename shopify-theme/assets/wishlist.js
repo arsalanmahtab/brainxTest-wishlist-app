@@ -259,8 +259,11 @@
 
   /**
    * Wire up the Add-to-Cart and Remove buttons for a rendered card.
+   * @param {HTMLElement} card
+   * @param {string} customerId
+   * @param {HTMLElement} container - the wishlist container (for state refresh)
    */
-  function bindCardActions(card, customerId) {
+  function bindCardActions(card, customerId, container) {
     const productId = card.dataset.productId;
 
     // --- Add to Cart ---
@@ -291,13 +294,38 @@
         removeBtn.disabled = true;
         try {
           await removeFromWishlist(customerId, productId);
-          // Drop the card from the DOM on success.
+          // Drop the card from the DOM, then refresh the count / empty state.
           card.remove();
+          refreshWishlistState(container);
         } catch (err) {
           console.error('[wishlist] remove failed:', err);
           removeBtn.disabled = false;
         }
       });
+    }
+  }
+
+  /**
+   * Update the "(N)" count in the page heading and show an empty-state message
+   * when there are no product cards left in the container.
+   * @param {HTMLElement} container
+   */
+  function refreshWishlistState(container) {
+    const count = container.querySelectorAll('.wishlist-card').length;
+
+    // Update the count shown next to the "My Wishlist" heading.
+    const countEl = document.getElementById('wishlist-count');
+    if (countEl) {
+      countEl.textContent = count > 0 ? '(' + count + ')' : '';
+    }
+
+    // Show a friendly message when nothing is left (and none is showing yet).
+    const existingEmpty = container.querySelector('.wishlist-empty');
+    if (count === 0 && !existingEmpty) {
+      const message = document.createElement('p');
+      message.className = 'wishlist-empty';
+      message.textContent = 'No products in your wishlist.';
+      container.appendChild(message);
     }
   }
 
@@ -324,17 +352,15 @@
       // Clear the loading spinner now that we have data.
       container.innerHTML = '';
 
-      if (products.length === 0) {
-        container.innerHTML = '<p class="wishlist-empty">Your wishlist is empty.</p>';
-        return;
-      }
-
       // Render a card for each product.
       products.forEach(function (product) {
         const card = buildProductCard(product);
-        bindCardActions(card, customerId);
+        bindCardActions(card, customerId, container);
         container.appendChild(card);
       });
+
+      // Set the heading count, and show the empty message if there's nothing.
+      refreshWishlistState(container);
     } catch (err) {
       console.error('[wishlist] failed to load wishlist page:', err);
       container.innerHTML =

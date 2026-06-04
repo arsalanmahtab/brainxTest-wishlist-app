@@ -12,7 +12,9 @@
 {% endcomment %}
 
 <div class="wishlist-page">
-  <h1 class="wishlist-page__title">My Wishlist</h1>
+  <h1 class="wishlist-page__title">
+    My Wishlist <span id="wishlist-count" class="wishlist-page__count"></span>
+  </h1>
 
   {% if customer %}
     {% comment %} JS reads data-customer-id and populates this container. {% endcomment %}
@@ -36,6 +38,7 @@
 <style>
   .wishlist-page { max-width: 1100px; margin: 0 auto; padding: 2rem 1rem; }
   .wishlist-page__title { margin-bottom: 1.5rem; }
+  .wishlist-page__count { color: #777; font-weight: 400; font-size: 0.7em; }
 
   /* Grid of product cards */
   #wishlist-container {
@@ -51,19 +54,32 @@
     display: flex;
     flex-direction: column;
   }
-  .wishlist-card__image { width: 100%; height: auto; border-radius: 4px; }
+  .wishlist-card__image {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    border-radius: 4px;
+  }
   .wishlist-card__title { font-size: 1rem; margin: 0.75rem 0 0.25rem; }
+  .wishlist-card__title a { color: inherit; text-decoration: none; }
   .wishlist-card__price { font-weight: 600; margin: 0 0 1rem; }
+
   .wishlist-card__actions { margin-top: auto; display: flex; gap: 0.5rem; }
+  /* No background is set on the shared rule, so each button's own background
+     wins (this avoids the white-on-white "Add to Cart" bug). */
   .wishlist-card__actions button {
     flex: 1;
-    padding: 0.5rem;
+    padding: 0.6rem 0.5rem;
     cursor: pointer;
-    border-radius: 4px;
-    border: 1px solid #ccc;
-    background: #fff;
+    border-radius: 6px;
+    border: 1px solid #000;
+    font-size: 0.9rem;
+    font-weight: 600;
+    transition: opacity 0.2s ease;
   }
-  .wishlist-card__add-to-cart { background: #111; color: #fff; border-color: #111; }
+  .wishlist-card__add-to-cart { background: #000; color: #fff; }
+  .wishlist-card__remove { background: #fff; color: #000; }
+  .wishlist-card__actions button:hover { opacity: 0.85; }
   .wishlist-card__actions button:disabled { opacity: 0.6; cursor: default; }
 
   /* Loading spinner (the container is full-width while loading) */
@@ -83,7 +99,18 @@
   }
   @keyframes wishlist-spin { to { transform: rotate(360deg); } }
 
-  .wishlist-empty, .wishlist-error { grid-column: 1 / -1; color: #666; }
+  .wishlist-empty, .wishlist-error {
+    grid-column: 1 / -1;
+    color: #666;
+    text-align: center;
+    padding: 2.5rem 1rem;
+    font-size: 1.1rem;
+  }
+
+  /* Responsive: single column on the smallest screens */
+  @media (max-width: 480px) {
+    #wishlist-container { grid-template-columns: 1fr; }
+  }
 </style>
 
 {% schema %}
