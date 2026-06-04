@@ -1,0 +1,13 @@
+# Root .gitignore — belt-and-suspenders on top of backend/.gitignore.
+
+# Node dependencies (anywhere in the tree)
+node_modules/
+
+# Environment files / secrets (never commit these)
+.env
+.env.local
+**/.env
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
