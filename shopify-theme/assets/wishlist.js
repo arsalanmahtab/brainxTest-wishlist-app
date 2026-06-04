@@ -243,62 +243,105 @@
   }
 
   /**
-   * Add a variant to the Shopify cart via the AJAX cart API.
+   * Add a variant to the Shopify cart via the AJAX cart API, then refresh and
+   * open the theme's cart drawer in place.
    *
-   * Dawn-family themes expose a <cart-drawer> (or <cart-notification>) custom
-   * element. When present, we use Shopify's Cart Sections API to fetch the
-   * re-rendered cart markup and let the theme refresh + open its drawer in
-   * place (exactly how the theme's own add-to-cart works). Themes without such
-   * an element fall back to a redirect to /cart (handled by the caller).
+   * This is theme-agnostic: it finds the cart drawer's Shopify section, re-runs
+   * it through Shopify's Section Rendering API to get fresh markup, swaps the
+   * drawer's inner HTML, and opens the drawer. Works with Horizon
+   * (.cart-drawer__inner) and most modern themes. If no drawer is found the
+   * caller falls back to a /cart redirect.
    *
    * @param {string} variantId
-   * @returns {Promise<boolean>} true if a cart drawer/notification was updated
-   *   in place (so the caller should NOT redirect); false otherwise.
+   * @returns {Promise<boolean>} true if a cart drawer was refreshed in place
+   *   (so the caller should NOT redirect); false otherwise.
    */
   async function addToCart(variantId) {
-    const cartElement =
-      document.querySelector('cart-drawer') ||
-      document.querySelector('cart-notification');
-
-    // The element must support the Dawn rendering helpers for in-place update.
-    const canRenderInPlace =
-      cartElement &&
-      typeof cartElement.renderContents === 'function' &&
-      typeof cartElement.getSectionsToRender === 'function';
-
-    const body = { id: variantId, quantity: 1 };
-
-    if (canRenderInPlace) {
-      // Ask Shopify to also return the rendered HTML for whichever sections the
-      // theme's cart UI needs, so we can refresh the drawer without a reload.
-      const sectionIds = cartElement
-        .getSectionsToRender()
-        .map(function (section) {
-          return section.id;
-        });
-      body.sections = sectionIds.join(',');
-      body.sections_url = window.location.pathname;
-    }
-
     const res = await fetch('/cart/add.js', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ id: variantId, quantity: 1 }),
     });
     if (!res.ok) {
       throw new Error(`Failed to add to cart (${res.status})`);
     }
 
-    const data = await res.json();
+    // Notify any listening theme components that the cart changed.
+    document.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true }));
 
-    // Hand the rendered sections to the theme: it updates the drawer DOM and
-    // opens it (and refreshes the cart count bubble).
-    if (canRenderInPlace && data.sections) {
-      cartElement.renderContents(data);
-      return true;
+    return refreshAndOpenCartDrawer();
+  }
+
+  /**
+   * Re-render the theme's cart drawer with the latest cart contents and open
+   * it, using Shopify's Section Rendering API. No theme-specific JS API needed.
+   *
+   * @returns {Promise<boolean>} true if a drawer was found and refreshed.
+   */
+  async function refreshAndOpenCartDrawer() {
+    // Horizon (and many themes) render the drawer body inside .cart-drawer__inner.
+    const inner = document.querySelector('.cart-drawer__inner');
+    if (!inner) {
+      return false; // no recognizable drawer — caller will redirect to /cart
     }
 
-    return false;
+    // The drawer lives inside a Shopify section we can re-render by its ID.
+    const section = inner.closest('.shopify-section');
+    const sectionId =
+      section && section.id ? section.id.replace('shopify-section-', '') : null;
+
+    if (sectionId) {
+      try {
+        const html = await (
+          await fetch(
+            `${window.location.pathname}?section_id=${encodeURIComponent(sectionId)}`
+          )
+        ).text();
+        const freshInner = new DOMParser()
+          .parseFromString(html, 'text/html')
+          .querySelector('.cart-drawer__inner');
+        if (freshInner) {
+          inner.innerHTML = freshInner.innerHTML;
+        }
+      } catch (err) {
+        console.error('[wishlist] could not refresh cart drawer markup:', err);
+      }
+    }
+
+    openCartDrawer(inner);
+    return true;
+  }
+
+  /**
+   * Best-effort open of the cart drawer across theme implementations.
+   * @param {HTMLElement} inner - the .cart-drawer__inner element
+   */
+  function openCartDrawer(inner) {
+    // 1) Native <dialog> drawer (used by several modern themes).
+    const dialog = inner.closest('dialog');
+    if (dialog && typeof dialog.showModal === 'function') {
+      if (!dialog.open) dialog.showModal();
+      return;
+    }
+
+    // 2) A custom element / wrapper exposing an open()/show() method.
+    const wrapper = inner.closest(
+      'cart-drawer, cart-drawer-component, [id*="cart-drawer" i], .cart-drawer'
+    );
+    if (wrapper) {
+      if (typeof wrapper.open === 'function') { wrapper.open(); return; }
+      if (typeof wrapper.show === 'function') { wrapper.show(); return; }
+      // 3) Toggle common "open" attributes/classes used by drawers.
+      wrapper.setAttribute('open', '');
+      wrapper.classList.add('active', 'is-open', 'cart-drawer--active');
+      return;
+    }
+
+    // 4) Last resort: click a header cart toggle to let the theme open it.
+    const toggle = document.querySelector(
+      '[data-cart-drawer-toggle], [aria-controls*="cart" i], a[href$="/cart"]'
+    );
+    if (toggle) toggle.click();
   }
 
   /**
