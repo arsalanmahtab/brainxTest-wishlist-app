@@ -244,17 +244,61 @@
 
   /**
    * Add a variant to the Shopify cart via the AJAX cart API.
+   *
+   * Dawn-family themes expose a <cart-drawer> (or <cart-notification>) custom
+   * element. When present, we use Shopify's Cart Sections API to fetch the
+   * re-rendered cart markup and let the theme refresh + open its drawer in
+   * place (exactly how the theme's own add-to-cart works). Themes without such
+   * an element fall back to a redirect to /cart (handled by the caller).
+   *
+   * @param {string} variantId
+   * @returns {Promise<boolean>} true if a cart drawer/notification was updated
+   *   in place (so the caller should NOT redirect); false otherwise.
    */
   async function addToCart(variantId) {
+    const cartElement =
+      document.querySelector('cart-drawer') ||
+      document.querySelector('cart-notification');
+
+    // The element must support the Dawn rendering helpers for in-place update.
+    const canRenderInPlace =
+      cartElement &&
+      typeof cartElement.renderContents === 'function' &&
+      typeof cartElement.getSectionsToRender === 'function';
+
+    const body = { id: variantId, quantity: 1 };
+
+    if (canRenderInPlace) {
+      // Ask Shopify to also return the rendered HTML for whichever sections the
+      // theme's cart UI needs, so we can refresh the drawer without a reload.
+      const sectionIds = cartElement
+        .getSectionsToRender()
+        .map(function (section) {
+          return section.id;
+        });
+      body.sections = sectionIds.join(',');
+      body.sections_url = window.location.pathname;
+    }
+
     const res = await fetch('/cart/add.js', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: variantId, quantity: 1 }),
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
     });
     if (!res.ok) {
       throw new Error(`Failed to add to cart (${res.status})`);
     }
-    return res.json();
+
+    const data = await res.json();
+
+    // Hand the rendered sections to the theme: it updates the drawer DOM and
+    // opens it (and refreshes the cart count bubble).
+    if (canRenderInPlace && data.sections) {
+      cartElement.renderContents(data);
+      return true;
+    }
+
+    return false;
   }
 
   /**
@@ -278,11 +322,17 @@
         addBtn.disabled = true;
         addBtn.textContent = 'Adding…';
         try {
-          await addToCart(variantId);
-          // An AJAX add updates the cart server-side but does NOT refresh the
-          // theme's cart drawer (it caches its own state). Navigating to the
-          // cart page makes the theme render the up-to-date cart.
-          window.location.href = '/cart';
+          const shownInDrawer = await addToCart(variantId);
+          if (shownInDrawer) {
+            // The theme's cart drawer opened with the new item — keep the
+            // customer on the wishlist and restore the button for further use.
+            addBtn.disabled = false;
+            addBtn.textContent = 'Add to Cart';
+          } else {
+            // No drawer to update (non-Dawn theme): show the cart page so the
+            // added item is visible immediately.
+            window.location.href = '/cart';
+          }
         } catch (err) {
           console.error('[wishlist] add to cart failed:', err);
           addBtn.disabled = false;
