@@ -37,8 +37,7 @@ router.post('/add', validateCustomerId, validateProductId, async (req, res) => {
     const metafield = await getWishlistMetafield(customerId);
     const wishlist = metafield ? parseWishlistValue(metafield.value) : [];
 
-    // Add the product only if it isn't already on the list (avoid duplicates).
-    // Compare as strings so a stored "123" still matches an incoming 123.
+
     if (!wishlist.map(String).includes(productId)) {
       wishlist.push(productId);
       await saveWishlistMetafield(customerId, wishlist);
@@ -52,10 +51,7 @@ router.post('/add', validateCustomerId, validateProductId, async (req, res) => {
   }
 });
 
-// -----------------------------------------------------------------------------
-// GET /api/wishlist?customerId=<id>
-// Returns the customer's wishlist, or an empty array if none exists yet.
-// -----------------------------------------------------------------------------
+
 router.get('/', validateCustomerId, async (req, res) => {
   const { customerId } = req; // normalized by validateCustomerId
 
@@ -70,13 +66,7 @@ router.get('/', validateCustomerId, async (req, res) => {
   }
 });
 
-// -----------------------------------------------------------------------------
-// GET /api/wishlist/products?customerId=<id>
-// Helper used by the wishlist PAGE: resolves the stored product IDs into full
-// product details (image, title, price, variantId) so the storefront can render
-// cards and add items to the cart. Returns: { products: [...] }.
-// Products that can't be loaded (e.g. deleted) are silently skipped.
-// -----------------------------------------------------------------------------
+
 router.get('/products', validateCustomerId, async (req, res) => {
   const { customerId } = req; // normalized by validateCustomerId
 
@@ -105,11 +95,7 @@ router.get('/products', validateCustomerId, async (req, res) => {
   }
 });
 
-// -----------------------------------------------------------------------------
-// DELETE /api/wishlist/remove
-// Body: { customerId, productId }
-// Removes productId from the wishlist and saves the updated array back.
-// -----------------------------------------------------------------------------
+
 router.delete('/remove', validateCustomerId, validateProductId, async (req, res) => {
   // Both IDs are validated and normalized to trimmed strings by the middleware.
   const { customerId, productId } = req;
@@ -119,11 +105,10 @@ router.delete('/remove', validateCustomerId, validateProductId, async (req, res)
     const metafield = await getWishlistMetafield(customerId);
     const wishlist = metafield ? parseWishlistValue(metafield.value) : [];
 
-    // Filter out the product, comparing as strings so a stored "123" still
-    // matches an incoming 123. If it wasn't there, the array is unchanged.
+   
     const updated = wishlist.filter((id) => String(id) !== productId);
 
-    // Only write back when something actually changed.
+   
     if (updated.length !== wishlist.length) {
       await saveWishlistMetafield(customerId, updated);
     }

@@ -1,18 +1,3 @@
-// middleware/auth.js
-// -----------------------------------------------------------------------------
-// Request-validation middleware for the wishlist routes.
-//
-// Exposes:
-//   - validateCustomerId: ensures a customerId is present and well-formed
-//     (in the JSON body for POST/DELETE, or the query string for GET).
-//   - validateProductId: ensures a productId is present and well-formed
-//     (in the JSON body for add/remove).
-//   - auth: a placeholder Authorization-header check kept for future use.
-//
-// Both validators accept only scalar (string/number) IDs and normalize them to
-// a trimmed string, so storage and comparisons stay consistent regardless of
-// whether the client sent "123" or 123.
-// -----------------------------------------------------------------------------
 
 /**
  * Coerce a raw ID value to a clean string, or return null if it's unusable.

@@ -1,15 +1,4 @@
-{% comment %}
-  sections/wishlist-page.liquid
-  ---------------------------------------------------------------------------
-  The "My Wishlist" page body. Rendered by templates/page.wishlist.liquid.
 
-  - Logged out: shows a message and a login link.
-  - Logged in:  shows #wishlist-container (with a loading spinner) that
-                assets/wishlist.js fills with product cards on load.
-
-  The customer ID is passed to the JS via the container's data attribute.
-  ---------------------------------------------------------------------------
-{% endcomment %}
 
 <div class="wishlist-page">
   <h1 class="wishlist-page__title">
@@ -17,7 +6,7 @@
   </h1>
 
   {% if customer %}
-    {% comment %} JS reads data-customer-id and populates this container. {% endcomment %}
+   
     <div id="wishlist-container" data-customer-id="{{ customer.id }}">
       <div class="wishlist-spinner" role="status" aria-label="Loading wishlist">
         <span class="wishlist-spinner__circle"></span>
@@ -65,8 +54,7 @@
   .wishlist-card__price { font-weight: 600; margin: 0 0 1rem; }
 
   .wishlist-card__actions { margin-top: auto; display: flex; gap: 0.5rem; }
-  /* No background is set on the shared rule, so each button's own background
-     wins (this avoids the white-on-white "Add to Cart" bug). */
+ 
   .wishlist-card__actions button {
     flex: 1;
     padding: 0.6rem 0.5rem;
@@ -82,7 +70,7 @@
   .wishlist-card__actions button:hover { opacity: 0.85; }
   .wishlist-card__actions button:disabled { opacity: 0.6; cursor: default; }
 
-  /* Loading spinner (the container is full-width while loading) */
+
   .wishlist-spinner {
     grid-column: 1 / -1;
     display: flex;
